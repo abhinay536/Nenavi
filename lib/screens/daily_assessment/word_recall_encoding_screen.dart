@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:nenavi/data/question_bank.dart';
 import 'package:nenavi/widgets/speakable_text.dart';
 import 'package:nenavi/widgets/assessment_timer.dart';
+import 'package:nenavi/main.dart';
+import '../../localization.dart';
 
 class WordRecallEncodingScreen extends StatefulWidget {
   final String language;
@@ -23,6 +25,8 @@ class WordRecallEncodingScreen extends StatefulWidget {
 class _WordRecallEncodingScreenState extends State<WordRecallEncodingScreen> {
   late List<String> _wordsToRemember;
   late String _instruction;
+  String? _activeWord;
+  bool _playing = false;
 
   @override
   void initState() {
@@ -34,9 +38,34 @@ class _WordRecallEncodingScreenState extends State<WordRecallEncodingScreen> {
     _instruction = data['instruction'] as String;
   }
 
+  Future<void> _toggleReadWords() async {
+    if (_playing) {
+      await TtsService.stop();
+      if (mounted) setState(() { _playing = false; _activeWord = null; });
+      return;
+    }
+    setState(() => _playing = true);
+    TtsService.onWordBoundary = (word, start, end) {
+      final clean = word.trim().toLowerCase();
+      final match = _wordsToRemember.firstWhere(
+        (w) => w.toLowerCase() == clean,
+        orElse: () => '',
+      );
+      if (mounted) setState(() => _activeWord = match.isEmpty ? null : match);
+    };
+    TtsService.onManualComplete = () {
+      if (mounted) setState(() { _playing = false; _activeWord = null; });
+    };
+    await TtsService.speak(
+      '$_instruction. ${_wordsToRemember.join(', ')}',
+      widget.language,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: const Text('Word Memory'),
         bottom: PreferredSize(
@@ -52,59 +81,100 @@ class _WordRecallEncodingScreenState extends State<WordRecallEncodingScreen> {
           ),
         ),
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _instruction,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              Center(
-                child: PlayAudioButton(
-                  textToRead: '$_instruction. ${_wordsToRemember.join(', ')}',
-                  language: widget.language,
-                  label: 'Read Words',
-                ),
-              ),
-              const SizedBox(height: 32),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: _wordsToRemember.length,
-                  itemBuilder: (context, index) {
-                    final word = _wordsToRemember[index];
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8.0),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.blue.shade200),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── Header: instruction + audio button ──────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TtsHighlightText(
+                    text: _instruction,
+                    language: widget.language,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _playing ? Colors.blue.shade100 : Colors.blue.shade50,
+                        foregroundColor: Colors.blue.shade800,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          side: BorderSide(color: Colors.blue.shade200),
                         ),
-                        child: Text(
-                          word,
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black87,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       ),
-                    );
-                  },
-                ),
+                      icon: Icon(_playing ? Icons.stop_rounded : Icons.volume_up_rounded, size: 20),
+                      label: Text(
+                        _playing ? 'Stop' : 'Read Words',
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                      ),
+                      onPressed: TtsService.supportsLanguage(widget.language) ? _toggleReadWords : null,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
               ),
-              const SizedBox(height: 16),
-              ElevatedButton(
+            ),
+
+            // ── Word cards — scrollable so they never overflow ──────────
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+                itemCount: _wordsToRemember.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final word = _wordsToRemember[i];
+                  final isActive = _activeWord == word;
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 16, horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: isActive
+                          ? NenaviTheme.ttsHighlightBg
+                          : NenaviTheme.cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          color: isActive
+                              ? NenaviTheme.ttsHighlightBorder
+                              : NenaviTheme.secondary.withValues(alpha: 0.4),
+                          width: isActive ? 3 : 1),
+                      boxShadow: [
+                        BoxShadow(
+                          color: NenaviTheme.secondary.withValues(alpha: 0.08),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      word,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            // ── Button always pinned at bottom ──────────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   textStyle: const TextStyle(
@@ -113,10 +183,13 @@ class _WordRecallEncodingScreenState extends State<WordRecallEncodingScreen> {
                   ),
                 ),
                 onPressed: () => widget.onComplete(_wordsToRemember),
-                child: const Text('I have remembered them'),
+                child: Text(
+                  Localization.get('RememberedWords', widget.language)
+                  //'I have remembered them'
+                  ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -124,6 +197,8 @@ class _WordRecallEncodingScreenState extends State<WordRecallEncodingScreen> {
 
   @override
   void dispose() {
+    TtsService.onWordBoundary = null;
+    TtsService.onManualComplete = null;
     TtsService.stop();
     super.dispose();
   }

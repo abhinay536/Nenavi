@@ -4,35 +4,60 @@ import 'package:flutter/foundation.dart';
 /// Reads patient scores from Firestore without composite-index queries.
 class ScoreService {
   static Future<List<Map<String, dynamic>>> fetchScoresForPatient(
-    String patientUid,
-  ) async {
+    String patientUid, {
+    bool allowRetry = true,
+  }) async {
     if (patientUid.isEmpty) return [];
 
-    try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('scores')
-          .where('patientUid', isEqualTo: patientUid)
-          .get()
-          .timeout(const Duration(seconds: 20));
+    final query = FirebaseFirestore.instance
+        .collection('scores')
+        .where('patientUid', isEqualTo: patientUid);
 
-      final scores = snapshot.docs.map(_mapScoreDoc).toList();
-      scores.sort((a, b) {
-        final dateCompare = (b['date'] as String).compareTo(
-          a['date'] as String,
-        );
-        if (dateCompare != 0) return dateCompare;
-        final aTs = a['timestamp'];
-        final bTs = b['timestamp'];
-        if (aTs is Timestamp && bTs is Timestamp) {
-          return bTs.compareTo(aTs);
-        }
-        return 0;
-      });
-      return scores;
+    QuerySnapshot<Map<String, dynamic>> snapshot;
+    try {
+      // Force a genuine round-trip to the server. Right after a fresh
+      // sign-in (especially immediately following a sign-out), the SDK's
+      // local cache can momentarily answer a plain get() with a stale,
+      // empty snapshot before the live connection is fully warmed up —
+      // which is exactly what makes an existing score appear to vanish
+      // until the next write. Source.server skips that stale-cache risk.
+      snapshot = await query
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 20));
     } catch (e) {
-      debugPrint('ScoreService fetch error for $patientUid: $e');
-      rethrow;
+      debugPrint('ScoreService server fetch error for $patientUid: $e');
+      try {
+        // Genuinely offline (or server fetch failed for another reason) —
+        // fall back to the default cache-aware get rather than failing
+        // outright.
+        snapshot = await query.get().timeout(const Duration(seconds: 20));
+      } catch (e2) {
+        if (allowRetry) {
+          // One short, automatic retry covers the common transient case
+          // (brief network hiccup right after login) without making the
+          // caller deal with it.
+          await Future.delayed(const Duration(seconds: 2));
+          return fetchScoresForPatient(patientUid, allowRetry: false);
+        }
+        debugPrint('ScoreService fetch error for $patientUid: $e2');
+        rethrow;
+      }
     }
+
+    final scores = snapshot.docs.map(_mapScoreDoc).toList();
+    scores.sort((a, b) {
+      final dateCompare = (b['date'] as String).compareTo(
+        a['date'] as String,
+      );
+      if (dateCompare != 0) return dateCompare;
+      final aTs = a['timestamp'];
+      final bTs = b['timestamp'];
+      if (aTs is Timestamp && bTs is Timestamp) {
+        return bTs.compareTo(aTs);
+      }
+      return 0;
+    });
+    return scores;
   }
 
   static Future<Map<String, dynamic>?> fetchLatestScoreForPatient(

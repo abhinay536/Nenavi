@@ -111,7 +111,7 @@ class _CaregiverPatientsScreenState extends State<CaregiverPatientsScreen> {
                     context,
                     MaterialPageRoute(
                       builder: (_) =>
-                          PatientHistoryScreen(patientUid: p['uid']),
+                          PatientHistoryScreen(patientUid: p['uid'],lang: globalLanguage.value),
                     ),
                   ),
                 ),

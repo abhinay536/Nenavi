@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:nenavi/data/question_bank.dart';
 import 'package:nenavi/widgets/speakable_text.dart';
 import 'package:nenavi/widgets/assessment_timer.dart';
+import '../../localization.dart';
 
 class CalculationScreen extends StatefulWidget {
   final String language;
@@ -21,7 +23,7 @@ class CalculationScreen extends StatefulWidget {
 
 class _CalculationScreenState extends State<CalculationScreen> {
   int _score = 0;
-  int _step = 0; // 0 = first question, 1 = follow-up
+  int _step = 0;
   late String _questionText;
   late int _correctAnswer;
   final TextEditingController _controller = TextEditingController();
@@ -38,9 +40,10 @@ class _CalculationScreenState extends State<CalculationScreen> {
 
   void _submit() {
     int userAnswer = int.tryParse(_controller.text) ?? -1;
-    if (userAnswer == _correctAnswer) _score++;
+    // SATURN scoring: Q1 (67) = 1 point, Q2 (33) = 2 points
+    final pointsForThis = _step == 0 ? 1 : 2;
+    if (userAnswer == _correctAnswer) _score += pointsForThis;
     if (_step == 0) {
-      // Move to follow-up
       final data =
           QuestionBank.mathProblems[widget.language] ??
           QuestionBank.mathProblems['en']!;
@@ -80,56 +83,72 @@ class _CalculationScreenState extends State<CalculationScreen> {
           ),
         ),
       ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.orange.shade200),
-                ),
-                child: Text(
-                  _questionText,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    height: 1.4,
-                  ),
-                  textAlign: TextAlign.center,
+      // SafeArea + Column keeps Submit always visible; question area scrolls
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.orange.shade200),
+                      ),
+                      child: TtsHighlightText(
+                        text: _questionText,
+                        language: widget.language,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          height: 1.4,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Center(
+                      child: PlayAudioButton(
+                        textToRead: _questionText,
+                        language: widget.language,
+                        label: 'Read Question',
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    TextField(
+                      controller: _controller,
+                      keyboardType: TextInputType.number,
+                      maxLines: 1,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      decoration: InputDecoration(
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        labelText: 'Your answer',
+                        counterText: '',
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9\-]')),
+                        LengthLimitingTextInputFormatter(5), // Max 5 digits
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 20),
-              Center(
-                child: PlayAudioButton(
-                  textToRead: _questionText,
-                  language: widget.language,
-                  label: 'Read Question',
-                ),
-              ),
-              const SizedBox(height: 32),
-              TextField(
-                controller: _controller,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-                decoration: InputDecoration(
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  labelText: 'Your answer',
-                ),
-              ),
-              const SizedBox(height: 32),
-              ElevatedButton(
+            ),
+            // Submit always pinned at bottom — no guard band
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   textStyle: const TextStyle(
@@ -138,10 +157,10 @@ class _CalculationScreenState extends State<CalculationScreen> {
                   ),
                 ),
                 onPressed: _submit,
-                child: const Text('Submit'),
+                child: Text(Localization.get('next',  widget.language)),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

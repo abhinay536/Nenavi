@@ -85,17 +85,14 @@ class DatabaseHelper {
     );
   }
 
-  // Insert a new score (or replace if date already exists)
+  // Insert a new score row. Multiple rows per day are allowed so the
+  // history graph can show every test run.
   Future<void> insertScore(Map<String, dynamic> score) async {
     final db = await database;
-    await db.insert(
-      'scores',
-      score,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('scores', score);
   }
 
-  // Get all scores sorted by date (filtered by patient UID if provided)
+  // Get all scores sorted oldest-first by date then timestamp (for graphing).
   Future<List<Map<String, dynamic>>> getAllScores({String? patientUid}) async {
     final db = await database;
     if (patientUid == null || patientUid.isEmpty) {
@@ -105,7 +102,7 @@ class DatabaseHelper {
       'scores',
       where: 'patient_uid = ?',
       whereArgs: [patientUid],
-      orderBy: 'date ASC',
+      orderBy: 'date ASC, timestamp ASC',
     );
   }
 
@@ -120,7 +117,7 @@ class DatabaseHelper {
       'scores',
       where: 'patient_uid = ?',
       whereArgs: [uid],
-      orderBy: 'date DESC',
+      orderBy: 'date DESC, timestamp DESC',
       limit: 1,
     );
     if (results.isEmpty) return null;

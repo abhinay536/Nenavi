@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:nenavi/widgets/assessment_timer.dart';
@@ -60,8 +61,11 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
 
   final List<int> _tappedOrder = [];
   final List<Offset> _linePoints = [];
-  int _score = 0;
+  // SATURN trails scoring: each part (A and B) is worth exactly 1 point,
+  // awarded only if the entire part is completed with zero wrong taps.
+  // Total for the trails domain = Part A (0-1) + Part B (0-1) = 0-2 points.
   int _partAScore = 0;
+  bool _partHadError = false;
   bool _showFeedback = false;
   bool _lastCorrect = false;
 
@@ -82,9 +86,17 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
 
   // Track wrong attempts per question for scoring
   int _wrongAttempts = 0;
+  Timer? _feedbackTimer;
 
   void _onDotTap(int idx, Offset canvasPos) {
-    if (_isComplete || _showFeedback) return;
+    // Only block taps once the part is actually finished — never block on
+    // the feedback flash itself. Previously a tap arriving within 500ms of
+    // the prior one was silently dropped (not queued), which is exactly
+    // what made fast, correct sequences like 1→A→2→B register as 1→2→B:
+    // the quick tap on "A" got thrown away, so "2" was then judged against
+    // the still-expected "A" and marked wrong. Every tap is now evaluated
+    // immediately and in order, however fast the taps come in.
+    if (_isComplete) return;
     final expected = _expectedLabel();
     final correct = _dots[idx].label == expected;
 
@@ -94,27 +106,40 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
       if (correct) {
         _tappedOrder.add(idx);
         _linePoints.add(canvasPos);
-        // Only score 1 if no wrong attempts on this dot
-        if (_wrongAttempts == 0) _score++;
         _wrongAttempts = 0; // reset for next dot
       } else {
         // Wrong tap: record the mistake but do NOT advance
         _wrongAttempts++;
+        _partHadError = true;
       }
     });
 
-    Future.delayed(const Duration(milliseconds: 500), () {
+    // The flash is purely cosmetic now — restart its timer on every tap
+    // instead of letting it gate input, so a burst of fast taps just keeps
+    // refreshing the banner to reflect the most recent tap. Using a single
+    // cancellable Timer (instead of one Future.delayed per tap) also
+    // prevents several overlapping callbacks from firing if taps come in
+    // faster than 500ms apart, which previously could fire
+    // _onPartComplete() more than once.
+    _feedbackTimer?.cancel();
+    _feedbackTimer = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) return;
       setState(() => _showFeedback = false);
       if (_isComplete) _onPartComplete();
     });
   }
 
+  @override
+  void dispose() {
+    _feedbackTimer?.cancel();
+    super.dispose();
+  }
+
   void _onPartComplete() {
     if (_partA) {
       setState(() {
-        _partAScore = _score;
-        _score = 0;
+        _partAScore = _partHadError ? 0 : 1;
+        _partHadError = false;
         _wrongAttempts = 0;
         _partA = false;
         _tappedOrder.clear();
@@ -122,7 +147,8 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
         _showingInstructions = true;
       });
     } else {
-      widget.onComplete(_partAScore + _score);
+      final partBScore = _partHadError ? 0 : 1;
+      widget.onComplete(_partAScore + partBScore);
     }
   }
 
@@ -181,7 +207,9 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
               endTime: widget.endTime,
               onExpire: () {
                 if (mounted) {
-                  Navigator.pop(context, _partAScore + _score);
+                  // Timed out mid-part — that part wasn't completed, so it
+                  // scores 0 regardless of whether earlier taps were correct.
+                  Navigator.pop(context, _partAScore);
                 }
               },
             ),
@@ -195,23 +223,27 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
   }
 
   Widget _buildInstructions() {
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(28),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: 24),
           const Icon(Icons.linear_scale_rounded, size: 72, color: Colors.orange),
           const SizedBox(height: 28),
-          Text(
-            _partA ? _t('instructA') : _t('instructB'),
+          TtsHighlightText(
+            text: _partA ? _t('instructA') : _t('instructB'),
+            language: widget.language,
             style: const TextStyle(fontSize: 24, height: 1.7),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
-          PlayAudioButton(
-            textToRead: _partA ? _t('instructA') : _t('instructB'),
-            language: widget.language,
-            label: 'Read Instructions',
+          Center(
+            child: PlayAudioButton(
+              textToRead: _partA ? _t('instructA') : _t('instructB'),
+              language: widget.language,
+              label: 'Read Instructions',
+            ),
           ),
           const SizedBox(height: 48),
           SizedBox(
@@ -222,6 +254,7 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
               child: Text(_t('begin'), style: const TextStyle(fontSize: 26)),
             ),
           ),
+          const SizedBox(height: 24),
         ],
       ),
     );
@@ -270,7 +303,7 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
                               shape: BoxShape.rectangle,
                               borderRadius: BorderRadius.zero,
                               color: tapped
-                                  ? Colors.green.shade200
+                                  ? Colors.blue.shade200
                                   : Colors.white,
                               border: Border.all(
                                 color: Colors.black,
@@ -281,12 +314,12 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                if (isEnd)
-                                  const Text('END',
-                                      style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black)),
+                                // if (isEnd)
+                                //   const Text('END',
+                                //       style: TextStyle(
+                                //           fontSize: 10,
+                                //           fontWeight: FontWeight.bold,
+                                //           color: Colors.black)),
                                 Text(
                                   dot.label,
                                   style: const TextStyle(
@@ -295,12 +328,12 @@ class _TrailsTaskScreenState extends State<TrailsTaskScreen> {
                                     color: Colors.black,
                                   ),
                                 ),
-                                if (isStart)
-                                  const Text('START',
-                                      style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black)),
+                                // if (isStart)
+                                //   const Text('START',
+                                //       style: TextStyle(
+                                //           fontSize: 10,
+                                //           fontWeight: FontWeight.bold,
+                                //           color: Colors.black)),
                               ],
                             ),
                           ),

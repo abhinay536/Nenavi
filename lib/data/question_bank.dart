@@ -18,7 +18,46 @@ class QuestionBank {
   };
 
   // ============================================================
-  // 2. Fruit-picking attention task
+  // 2. Word-starting-with-J attention task (replaces fruit task in new flow)
+  // ============================================================
+  static const Map<String, Map<String, dynamic>> jWordTask = {
+    'en': {
+      'instruction': 'PICK THE WORD THAT STARTS WITH J',
+      'options': [
+        'ACID', 'TREE',
+        'HAT', 'SHOE',
+        'FARM', 'DIME',
+        'JANUARY', 'GOLD',
+        'KNOT', 'WOLF',
+      ],
+      'correct': 'JANUARY',
+    },
+    'kn': {
+      'instruction': '"ಜ" ಅಕ್ಷರದಿಂದ ಆರಂಭವಾಗುವ ಪದವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+      'options': [
+        'ಅಕ್ಕಿ', 'ಮೈಸೂರು',
+        'ದೀಪ', 'ನೀರು',
+        'ಹೊಲ', 'ದೇವಸ್ಥಾನ',
+        'ಮಾವು', 'ಮನೆ',
+        'ಜನವರಿ', 'ಹಬ್ಬ',
+      ],
+      'correct': 'ಜನವರಿ',
+    },
+    'tcy': {
+      'instruction': '"ಜ" ಅಕ್ಷರೊಡ್ದ್ ಸುರು ಆಪಿನ ಪದನ್ ಆಯ್ಕೆ ಮಲ್ಪುಲೆ',
+      'options': [
+        'ನೀರ್', 'ಇಲ್ಲ್ನ',
+        'ಜನವರಿ', 'ಪರ್ಬ',
+        'ಆರಿ', 'ಮೈಸೂರು',
+        'ದೀಪ', 'ಕ್ಷೇತ್ರ',
+        'ದೇವಸ್ಥಾನ', 'ಅಮ್ಮೆ',
+      ],
+      'correct': 'ಜನವರಿ',
+    },
+  };
+
+  // ============================================================
+  // Fruit-picking attention task (kept for reference)
   // ============================================================
   static const Map<String, Map<String, dynamic>> fruitTask = {
     'kn': {
@@ -33,8 +72,8 @@ class QuestionBank {
     },
     'en': {
       'instruction': 'Pick the fruit words',
-      'options': ['banana', 'church', 'orange', 'stapler'],
-      'correct': ['banana', 'orange'],
+      'options': ['BANANA', 'CHURCH', 'ORANGE', 'STAPLER'],
+      'correct': ['BANANA', 'ORANGE'],
     },
   };
 
@@ -43,20 +82,39 @@ class QuestionBank {
   // ============================================================
   static const Map<String, Map<String, dynamic>> numberMemory = {
     'kn': {
-      'instruction': '1239 ಸಂಖ್ಯೆಯನ್ನು ಒತ್ತಿರಿ',
+      'instruction': '1239 ಸಂಖ್ಯೆಯನ್ನು ಬರೆಯಿರಿ',
       'targetNumber': '1239',
-      'recallInstruction': 'ನೀವು ಮೊದಲು ನಮೂದಿಸಿದ ಸಂಖ್ಯೆ ಯಾವುದು?',
+      'recallInstruction': 'ಮೊದಲು ಬರೆದ ನಾಲ್ಕು ಅಂಕಿಯ ಸಂಖ್ಯೆಯನ್ನು ಮತ್ತೆ ಬರೆಯಿರಿ.',
     },
     'tcy': {
-      'instruction': '1239 ಸಂಖ್ಯೆ ಒತ್ತುಲೆ',
+      'instruction': '1239 ಸಂಖ್ಯೆ ಬರೆಲೆ',
       'targetNumber': '1239',
-      'recallInstruction': 'ಈರ್ ದುಂಬು ನಮೂದಿಸಿನ ಸಂಖ್ಯೆ ದಾಯೆ?',
+      'recallInstruction': 'ಈರ್ ದುಂಬು ಬರೆತಿನ ನಾಲ್ ಅಂಕೆದ ಸಂಖ್ಯೆನ್ ಕುಡ ಬರೆಲೆ.',
     },
     'en': {
       'instruction': 'PRESS THE NUMBER 1239',
       'targetNumber': '1239',
-      'recallInstruction': 'What was the number you entered earlier?',
+      'recallInstruction':
+          'WHEN YOU FIRST SAW THIS NUMBER PAD, YOU HAD TO ENTER A SPECIFIC FOUR-DIGIT NUMBER. ENTER THE SAME NUMBER, AGAIN.',
     },
+  };
+
+  // ============================================================
+  // Number recall question (shown later in the assessment)
+  // ============================================================
+  static const Map<String, String> numberRecallInstruction = {
+    'en': 'WHEN YOU FIRST SAW THIS NUMBER PAD, YOU HAD TO ENTER A SPECIFIC FOUR-DIGIT NUMBER. ENTER THE SAME NUMBER, AGAIN.',
+    'kn': 'ಮೊದಲು ಬರೆದ ನಾಲ್ಕು ಅಂಕಿಯ ಸಂಖ್ಯೆಯನ್ನು ಮತ್ತೆ ಬರೆಯಿರಿ.',
+    'tcy': 'ಈರ್ ದುಂಬು ಬರೆತಿನ ನಾಲ್ ಅಂಕೆದ ಸಂಖ್ಯೆನ್ ಕುಡ ಬರೆಲೆ.',
+  };
+
+  // ============================================================
+  // J-word recall question (shown later — remember which J-word was picked)
+  // ============================================================
+  static const Map<String, String> jWordRecallInstruction = {
+    'en': 'REMEMBER? YOU HAD TO PICK A SINGLE WORD STARTING WITH A CERTAIN LETTER. PICK THAT SAME WORD, AGAIN.',
+    'kn': 'ನೆನಪಿದೆಯಾ? ನೀವು ನಿರ್ದಿಷ್ಟ ಅಕ್ಷರದಿಂದ ಪ್ರಾರಂಭವಾಗುವ ಒಂದೇ ಪದವನ್ನು ಆರಿಸಬೇಕಾಗಿತ್ತು. ಮತ್ತೆ ಅದೇ ಪದವನ್ನು ಆರಿಸಿ.',
+    'tcy': 'ನಿಕ್ಲೆಗ್ ನೆನ್ಪುಂಡ? ಅದಗ ನಿರ್ದಿಷ್ಟ ಅಕ್ಷರೊಡ್ದ್ ಸುರು ಆಪಿನ ಒಂಜಿ ಪದನ್ ಈರ್ ಆಯ್ಕೆ ಮಲ್ತರ್. ಕುಡ ಅವ್ವೇ ಪದನ್ ಆಯ್ಕೆ ಮಲ್ಪುಲೆ.',
   };
 
   // ============================================================
@@ -232,7 +290,7 @@ class QuestionBank {
   static const Map<String, Map<String, dynamic>> mathProblems = {
     'kn': {
       'problem':
-          'ನೀವು ₹100 ತೊಂಡು ಅಂಗಡಿಗೆ ಹೋಗುತ್ತೀರಿ.\n'
+          'ನೀವು ₹100 ತಕೊಂಡು ಅಂಗಡಿಗೆ ಹೋಗುತ್ತೀರಿ.\n'
           'ಒಂದು ಡಜನ್ ಸೇಬುಗಳನ್ನು ₹7ಗೆ ಮತ್ತು ಒಂದು ಸೈಕಲ್ ಅನ್ನು ₹60ಗೆ ಖರೀದಿಸುತ್ತೀರಿ.\n'
           'ನೀವು ಎಷ್ಟು ಖರ್ಚು ಮಾಡಿದ್ದೀರಿ?',
       'correctAnswer': 67,

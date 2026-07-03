@@ -183,6 +183,7 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
                     builder: (_) => PatientHistoryScreen(
                       patientUid: p['uid'],
                       patientEmail: p['email'] as String?,
+                      lang: globalLanguage.value,
                     ),
                   ),
                 ).then((_) => _refresh()),
@@ -245,7 +246,7 @@ class _PatientCard extends StatelessWidget {
                     ),
                     if (hasScores)
                       Text(
-                        '/100',
+                        '/30',
                         style: NenaviTheme.small(color: scoreTextColor(score)),
                       ),
                   ],
