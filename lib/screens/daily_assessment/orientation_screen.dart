@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:nenavi/main.dart';
 import 'package:nenavi/data/question_bank.dart';
 import 'package:nenavi/widgets/speakable_text.dart';
 import 'package:nenavi/widgets/assessment_timer.dart';
+import '../../localization.dart';
 
 class OrientationScreen extends StatefulWidget {
   final String language;
@@ -24,6 +26,7 @@ class _OrientationScreenState extends State<OrientationScreen> {
   int _score = 0;
 
   String? _selectedOption;
+  String? _activeOption;
   final TextEditingController _yearController = TextEditingController();
 
   late Map<String, String> _questions;
@@ -57,6 +60,7 @@ class _OrientationScreenState extends State<OrientationScreen> {
     setState(() {
       _step++;
       _selectedOption = null;
+      _activeOption = null;
       _yearController.clear();
     });
   }
@@ -89,7 +93,6 @@ class _OrientationScreenState extends State<OrientationScreen> {
         ),
       ),
       body: SafeArea(
-        child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: () {
@@ -122,7 +125,6 @@ class _OrientationScreenState extends State<OrientationScreen> {
           }(),
         ),
       ),
-      ),
     );
   }
 
@@ -131,15 +133,17 @@ class _OrientationScreenState extends State<OrientationScreen> {
     required List<String> options,
     required bool Function(String) isCorrect,
   }) {
+    // Always use two-column grid — cleaner for all option counts, no scroll
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          question,
+        TtsHighlightText(
+          text: question,
+          language: widget.language,
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           textAlign: TextAlign.center,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 12,
@@ -150,60 +154,18 @@ class _OrientationScreenState extends State<OrientationScreen> {
               language: widget.language,
               label: 'Read Question',
             ),
-            PlayAudioButton(
-              textToRead: options.join(', '),
+            ReadOptionsButton(
+              options: options,
               language: widget.language,
-              label: 'Read Options',
+              onActiveOption: (opt) => setState(() => _activeOption = opt),
             ),
           ],
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 20),
         Expanded(
-          child: options.length > 5
-              ? _buildTwoColumnOptions(options)
-              : ListView(
-                  children: options.map((option) {
-                    final isSelected = _selectedOption == option;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isSelected
-                              ? Colors.blue.shade400
-                              : Colors.white,
-                          foregroundColor: isSelected
-                              ? Colors.white
-                              : Colors.black87,
-                          elevation: isSelected ? 2 : 1,
-                          alignment: Alignment.centerLeft,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 16,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(
-                              color: isSelected
-                                  ? Colors.blue.shade600
-                                  : Colors.grey.shade300,
-                            ),
-                          ),
-                        ),
-                        onPressed: () =>
-                            setState(() => _selectedOption = option),
-                        child: Text(
-                          option,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
+          child: _buildTwoColumnOptions(options),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -215,16 +177,13 @@ class _OrientationScreenState extends State<OrientationScreen> {
           onPressed: _selectedOption == null
               ? null
               : () => _submitAndAdvance(isCorrect(_selectedOption!)),
-          child: const Text('Next'),
+          child: Text(Localization.get('next', widget.language)),
         ),
       ],
     );
   }
 
-  /// Lays options out in two equal columns that always fit the available
-  /// height (no scrolling) — used for the month (12 options) and day
-  /// (7 options) questions so older patients never need to scroll to find
-  /// or tap an answer.
+  /// Two-column grid that fills available height — no scrolling ever needed.
   Widget _buildTwoColumnOptions(List<String> options) {
     final rows = <List<String?>>[];
     for (var i = 0; i < options.length; i += 2) {
@@ -237,19 +196,29 @@ class _OrientationScreenState extends State<OrientationScreen> {
     Widget buildCell(String? option) {
       if (option == null) return const Expanded(child: SizedBox.shrink());
       final isSelected = _selectedOption == option;
+      final isActive = _activeOption == option;
       return Expanded(
         child: Padding(
           padding: const EdgeInsets.all(5),
           child: ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: isSelected ? Colors.blue.shade400 : Colors.white,
+              backgroundColor: isSelected
+                  ? Colors.blue.shade400
+                  : (isActive
+                      ? NenaviTheme.ttsHighlightBg
+                      : Colors.white),
               foregroundColor: isSelected ? Colors.white : Colors.black87,
               elevation: isSelected ? 2 : 1,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: BorderSide(
-                  color: isSelected ? Colors.blue.shade600 : Colors.grey.shade300,
+                  color: isSelected
+                      ? Colors.blue.shade600
+                      : (isActive
+                          ? NenaviTheme.ttsHighlightBorder
+                          : Colors.grey.shade300),
+                  width: isActive && !isSelected ? 3 : 1,
                 ),
               ),
             ),
@@ -281,39 +250,50 @@ class _OrientationScreenState extends State<OrientationScreen> {
   }
 
   Widget _buildYearQuestion() {
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _questions['year']!,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: PlayAudioButton(
-              textToRead: _questions['year']!,
-              language: widget.language,
-              label: 'Read Question',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TtsHighlightText(
+                  text: _questions['year']!,
+                  language: widget.language,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                Center(
+                  child: PlayAudioButton(
+                    textToRead: _questions['year']!,
+                    language: widget.language,
+                    label: 'Read Question',
+                  ),
+                ),
+                const SizedBox(height: 32),
+                TextField(
+                  controller: _yearController,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    labelText: 'Year',
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
             ),
           ),
-          const SizedBox(height: 32),
-          TextField(
-            controller: _yearController,
-            keyboardType: TextInputType.number,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            decoration: InputDecoration(
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              labelText: 'Year',
-            ),
-          ),
-          const SizedBox(height: 32),
-          ElevatedButton(
+        ),
+        // Next button always pinned at bottom, never hidden by keyboard
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8),
+          child: ElevatedButton(
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
               textStyle: const TextStyle(
@@ -326,14 +306,13 @@ class _OrientationScreenState extends State<OrientationScreen> {
                   _yearController.text.trim() == DateTime.now().year.toString();
               _submitAndAdvance(correct);
             },
-            child: const Text('Next'),
+            child: Text(Localization.get('next', widget.language)),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  // ── Correct answer helpers ────────────────────────────────────
   String _correctMonth() {
     final lang = widget.language;
     final months =
@@ -345,9 +324,8 @@ class _OrientationScreenState extends State<OrientationScreen> {
     final lang = widget.language;
     final days =
         QuestionBank.dayOptions[lang] ?? QuestionBank.dayOptions['en']!;
-    // DateTime.weekday: 1=Monday … 7=Sunday; our lists start Sunday index 0
-    final weekday = DateTime.now().weekday; // 1–7
-    final index = weekday % 7; // Mon=1→1, …, Sat=6→6, Sun=7→0
+    final weekday = DateTime.now().weekday;
+    final index = weekday % 7;
     return days[index];
   }
 }
