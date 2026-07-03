@@ -6,7 +6,6 @@ import '../services/patient_link_service.dart';
 import '../localization.dart';
 import '../widgets/language_selector.dart';
 
-
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
   @override
@@ -14,25 +13,49 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-  final _cgEmailCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
-  final _ageCtrl = TextEditingController();
-  String _role = 'patient';
-  bool _loading = false;
-  bool _obscure = true;
-  String _error = '';
+  // ── Shared fields ──────────────────────────────────────────────────────────
+  final _emailCtrl      = TextEditingController();
+  final _passCtrl       = TextEditingController();
+
+  // ── Patient-only fields ────────────────────────────────────────────────────
+  final _nameCtrl       = TextEditingController();
+  final _ageCtrl        = TextEditingController();
+  final _cgEmailCtrl    = TextEditingController();
+  // Emergency contact
+  final _ecNameCtrl     = TextEditingController();
+  final _ecPhoneCtrl    = TextEditingController();
+  final _ecRelationCtrl = TextEditingController();
+
+  // ── Caregiver-only fields ──────────────────────────────────────────────────
+  final _cgNameCtrl     = TextEditingController();
+  final _cgPhoneCtrl    = TextEditingController();
+
+  String _role    = 'patient';
+  bool _loading   = false;
+  bool _obscure   = true;
+  String _error   = '';
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    _nameCtrl.dispose();
+    _ageCtrl.dispose();
+    _cgEmailCtrl.dispose();
+    _ecNameCtrl.dispose();
+    _ecPhoneCtrl.dispose();
+    _ecRelationCtrl.dispose();
+    _cgNameCtrl.dispose();
+    _cgPhoneCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _register() async {
     if (_loading) return;
-    setState(() {
-      _loading = true;
-      _error = '';
-    });
+    setState(() { _loading = true; _error = ''; });
 
     try {
-      final email = PatientLinkService.normalizeEmail(_emailCtrl.text);
+      final email    = PatientLinkService.normalizeEmail(_emailCtrl.text);
       final password = _passCtrl.text.trim();
       if (email.isEmpty || password.isEmpty)
         throw Exception('Email and password are required.');
@@ -42,35 +65,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
           .timeout(const Duration(seconds: 20));
       final uid = cred.user!.uid;
 
-      final userData = {
-        'email': email,
-        'role': _role,
-        'createdAt': FieldValue.serverTimestamp(),
-      };
-
       if (_role == 'patient') {
+        // ── Validate patient fields ──────────────────────────────────────
         final cgEmail = PatientLinkService.normalizeEmail(_cgEmailCtrl.text);
-        if (cgEmail.isEmpty)
-          throw Exception('Please enter your caregiver\'s email.');
         if (_nameCtrl.text.trim().isEmpty)
           throw Exception('Please enter your name.');
         if (_ageCtrl.text.trim().isEmpty)
           throw Exception('Please enter your age.');
-        userData['caregiverEmail'] = cgEmail;
-        userData['name'] = _nameCtrl.text.trim();
-        userData['age'] = int.tryParse(_ageCtrl.text.trim()) ?? 0;
+        if (cgEmail.isEmpty)
+          throw Exception('Please enter your caregiver\'s email.');
+        if (_ecNameCtrl.text.trim().isEmpty)
+          throw Exception('Please enter your emergency contact\'s name.');
+        if (_ecPhoneCtrl.text.trim().isEmpty)
+          throw Exception('Please enter your emergency contact\'s phone number.');
+        if (_ecRelationCtrl.text.trim().isEmpty)
+          throw Exception('Please enter your relation to the emergency contact.');
 
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .set(userData);
-
+        // ── Verify caregiver exists ─────────────────────────────────────
         final cgSnap = await FirebaseFirestore.instance
             .collection('caregiver_registry')
             .doc(cgEmail)
             .get()
             .timeout(const Duration(seconds: 20));
-
         if (!cgSnap.exists) {
           await cred.user!.delete();
           throw Exception(
@@ -83,22 +99,49 @@ class _RegisterScreenState extends State<RegisterScreen> {
           throw Exception('Invalid caregiver data.');
         }
 
+        // ── Save patient document ────────────────────────────────────────
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          'email': email,
+          'role': 'patient',
+          'name': _nameCtrl.text.trim(),
+          'age': int.tryParse(_ageCtrl.text.trim()) ?? 0,
+          'caregiverEmail': cgEmail,
+          'emergencyContact': {
+            'name':     _ecNameCtrl.text.trim(),
+            'phone':    _ecPhoneCtrl.text.trim(),
+            'relation': _ecRelationCtrl.text.trim(),
+          },
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
         await PatientLinkService.linkPatientToCaregiver(
           patientUid: uid,
           patientEmail: email,
           caregiverUid: cgUid,
         );
       } else {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .set(userData);
+        // ── Validate caregiver fields ────────────────────────────────────
+        if (_cgNameCtrl.text.trim().isEmpty)
+          throw Exception('Please enter your name.');
+        if (_cgPhoneCtrl.text.trim().isEmpty)
+          throw Exception('Please enter your phone number.');
+
+        // ── Save caregiver document ──────────────────────────────────────
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          'email': email,
+          'role': 'caregiver',
+          'name': _cgNameCtrl.text.trim(),
+          'phone': _cgPhoneCtrl.text.trim(),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
         await FirebaseFirestore.instance
             .collection('caregiver_registry')
             .doc(email)
             .set({
-              'uid': uid,
-              'email': email,
+              'uid':          uid,
+              'email':        email,
+              'name':         _cgNameCtrl.text.trim(),
+              'phone':        _cgPhoneCtrl.text.trim(),
               'registeredAt': FieldValue.serverTimestamp(),
             });
       }
@@ -129,7 +172,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
       valueListenable: globalLanguage,
-      builder: (context, lang, child) {
+      builder: (context, lang, _) {
         return Scaffold(
           backgroundColor: NenaviTheme.background,
           appBar: AppBar(
@@ -137,17 +180,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
             leading: const BackButton(),
             actions: const [
               Padding(
-                padding: EdgeInsets.only(right: 16.0, top: 8.0, bottom: 8.0),
+                padding: EdgeInsets.only(right: 16, top: 8, bottom: 8),
                 child: LanguageSelector(),
               ),
             ],
           ),
-          body: NenaviPage(
+          body: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ── Header ───────────────────────────────────────────────
+                // ── Header ────────────────────────────────────────────────
                 Text(
                   Localization.get('welcome_nenavi', lang),
                   style: NenaviTheme.heading(color: NenaviTheme.accent),
@@ -157,13 +201,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   Localization.get('fill_details', lang),
                   style: NenaviTheme.body(color: NenaviTheme.secondary),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
+
+                // ── Role selector ─────────────────────────────────────────
+                Text(Localization.get('role_question', lang), style: NenaviTheme.label()),
+                const SizedBox(height: 8),
+                _RoleSelector(
+                  value: _role,
+                  lang: lang,
+                  onChanged: (v) => setState(() => _role = v),
+                ),
+                const SizedBox(height: 24),
 
                 // ── Email ─────────────────────────────────────────────────
-                Text(
-                  Localization.get('email', lang),
-                  style: NenaviTheme.label(),
-                ),
+                Text(Localization.get('email', lang), style: NenaviTheme.label()),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _emailCtrl,
@@ -177,10 +228,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 20),
 
                 // ── Password ──────────────────────────────────────────────
-                Text(
-                  Localization.get('password', lang),
-                  style: NenaviTheme.label(),
-                ),
+                Text(Localization.get('password', lang), style: NenaviTheme.label()),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _passCtrl,
@@ -190,36 +238,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     hintText: '••••••',
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscure
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
+                      icon: Icon(_obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined),
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
 
-                // ── Role ──────────────────────────────────────────────────
-                Text(
-                  Localization.get('role_question', lang),
-                  style: NenaviTheme.label(),
-                ),
-                const SizedBox(height: 8),
-                _RoleSelector(
-                  value: _role,
-                  lang: lang,
-                  onChanged: (v) => setState(() => _role = v),
-                ),
-                const SizedBox(height: 20),
+                // ══════════════════════════════════════════════════════════
+                // PATIENT FIELDS
+                // ══════════════════════════════════════════════════════════
+                if (_role == 'patient') ...[ 
+                  _SectionHeader('Patient Details'),
+                  const SizedBox(height: 16),
 
-                // ── Patient Only Fields ───────────────────────────────────
-                if (_role == 'patient') ...[
-                  Text(
-                    Localization.get('name', lang),
-                    style: NenaviTheme.label(),
-                  ),
+                  Text(Localization.get('name', lang), style: NenaviTheme.label()),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _nameCtrl,
@@ -230,10 +265,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  Text(
-                    Localization.get('age', lang),
-                    style: NenaviTheme.label(),
-                  ),
+                  Text(Localization.get('age', lang), style: NenaviTheme.label()),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _ageCtrl,
@@ -243,12 +275,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       prefixIcon: Icon(Icons.cake_outlined),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 28),
 
-                  Text(
-                    Localization.get('caregiver_email', lang),
-                    style: NenaviTheme.label(),
-                  ),
+                  _SectionHeader('Caregiver'),
+                  const SizedBox(height: 16),
+
+                  Text(Localization.get('caregiver_email', lang), style: NenaviTheme.label()),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _cgEmailCtrl,
@@ -259,9 +291,88 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       prefixIcon: Icon(Icons.favorite_outline),
                     ),
                   ),
+                  const SizedBox(height: 28),
+
+                  _SectionHeader('Emergency Contact'),
+                  const SizedBox(height: 4),
+                  Text(
+                    'This person will receive an SOS alert if you are in danger.',
+                    style: NenaviTheme.body(color: NenaviTheme.secondary)
+                        .copyWith(fontSize: 14),
+                  ),
+                  const SizedBox(height: 16),
+
+                  Text(Localization.get('emergency_contact_name', lang), style: NenaviTheme.label()),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _ecNameCtrl,
+                    style: NenaviTheme.body(),
+                    decoration: const InputDecoration(
+                      hintText: 'e.g. Ravi Kumar',
+                      prefixIcon: Icon(Icons.person_pin_outlined),
+                    ),
+                  ),
                   const SizedBox(height: 20),
+
+                  Text(Localization.get('emergency_contact_phone', lang), style: NenaviTheme.label()),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _ecPhoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    style: NenaviTheme.body(),
+                    decoration: const InputDecoration(
+                      hintText: '+91 98765 43210',
+                      prefixIcon: Icon(Icons.phone_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  Text(Localization.get('emergency_contact_relation', lang), style: NenaviTheme.label()),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _ecRelationCtrl,
+                    style: NenaviTheme.body(),
+                    decoration: const InputDecoration(
+                      hintText: 'e.g. Son, Daughter, Neighbour',
+                      prefixIcon: Icon(Icons.group_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
                 ],
 
+                // ══════════════════════════════════════════════════════════
+                // CAREGIVER FIELDS
+                // ══════════════════════════════════════════════════════════
+                if (_role == 'caregiver') ...[
+                  _SectionHeader('Your Details'),
+                  const SizedBox(height: 16),
+
+                  Text(Localization.get('name', lang), style: NenaviTheme.label()),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _cgNameCtrl,
+                    style: NenaviTheme.body(),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.person_outline),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  Text(Localization.get('caregiver_phone', lang), style: NenaviTheme.label()),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _cgPhoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    style: NenaviTheme.body(),
+                    decoration: const InputDecoration(
+                      hintText: '+91 98765 43210',
+                      prefixIcon: Icon(Icons.phone_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                ],
+
+                // ── Error ─────────────────────────────────────────────────
                 if (_error.isNotEmpty) NenaviError(_error),
 
                 // ── Submit ────────────────────────────────────────────────
@@ -269,7 +380,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ? const Center(child: CircularProgressIndicator())
                     : ElevatedButton(
                         onPressed: _register,
-                        child: Text(Localization.get('create_account', lang)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: NenaviTheme.primary,
                           foregroundColor: Colors.white,
@@ -277,12 +387,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          textStyle: TextStyle(
+                          textStyle: const TextStyle(
                             fontFamily: 'Georgia',
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
+                        child: Text(Localization.get('create_account', lang)),
                       ),
                 const SizedBox(height: 16),
                 Center(
@@ -300,6 +411,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Divider-style section header
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  const _SectionHeader(this.title);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: Divider(color: NenaviTheme.secondary.withValues(alpha: 0.4))),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            title,
+            style: NenaviTheme.label(color: NenaviTheme.accent).copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ),
+        Expanded(child: Divider(color: NenaviTheme.secondary.withValues(alpha: 0.4))),
+      ],
     );
   }
 }
@@ -374,11 +512,8 @@ class _RoleTile extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Icon(
-              icon,
-              size: 32,
-              color: selected ? Colors.white : NenaviTheme.accent,
-            ),
+            Icon(icon, size: 32,
+                color: selected ? Colors.white : NenaviTheme.accent),
             const SizedBox(height: 6),
             Text(
               label,
