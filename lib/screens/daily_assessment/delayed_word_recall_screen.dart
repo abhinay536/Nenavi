@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:nenavi/main.dart';
 import 'package:nenavi/data/question_bank.dart';
 import 'package:nenavi/widgets/speakable_text.dart';
 import 'package:nenavi/widgets/assessment_timer.dart';
+import '../../localization.dart';
 
 class DelayedWordRecallScreen extends StatefulWidget {
   final String language;
@@ -25,6 +27,7 @@ class DelayedWordRecallScreen extends StatefulWidget {
 class _DelayedWordRecallScreenState extends State<DelayedWordRecallScreen> {
   late List<String> _allWords;
   late Set<String> _selectedWords;
+  String? _activeOption;
 
   static const Map<String, String> _instructions = {
     'kn': 'ನೀವು ಮೊದಲು ನೆನಪಿಟ್ಟುಕೊಂಡ 5 ಪದಗಳನ್ನು ಆಯ್ಕೆ ಮಾಡಿ:',
@@ -67,121 +70,173 @@ class _DelayedWordRecallScreenState extends State<DelayedWordRecallScreen> {
           ),
         ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20.0),
+      body: SafeArea(
         child: Column(
           children: [
-            Text(
-              instruction,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                PlayAudioButton(
-                  textToRead: instruction,
-                  language: widget.language,
-                  label: 'Read Question',
-                ),
-                PlayAudioButton(
-                  textToRead: _allWords.join(', '),
-                  language: widget.language,
-                  label: 'Read Options',
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text(
-              '${_selectedWords.length}/5 selected',
-              style: const TextStyle(
-                fontSize: 16,
-                color: Colors.blueGrey,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 2.5,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                ),
-                itemCount: _allWords.length,
-                itemBuilder: (ctx, index) {
-                  final word = _allWords[index];
-                  final isSelected = _selectedWords.contains(word);
-                  return InkWell(
-                    onTap: () {
-                      setState(() {
-                        if (isSelected) {
-                          _selectedWords.remove(word);
-                        } else if (_selectedWords.length < 5) {
-                          _selectedWords.add(word);
-                        }
-                      });
-                    },
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? Colors.green.shade400
-                            : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected
-                              ? Colors.green.shade600
-                              : Colors.grey.shade300,
-                          width: 2,
+            // ── Header: instruction + audio buttons + counter ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Column(
+                children: [
+                  TtsHighlightText(
+                    text: instruction,
+                    language: widget.language,
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        PlayAudioButton(
+                          textToRead: instruction,
+                          language: widget.language,
+                          label: 'Read Question',
                         ),
-                        boxShadow: [
-                          if (isSelected)
-                            BoxShadow(
-                              color: Colors.green.shade100,
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        word,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: isSelected ? Colors.white : Colors.black87,
+                        ReadOptionsButton(
+                          options: _allWords,
+                          language: widget.language,
+                          onActiveOption: (opt) =>
+                              setState(() => _activeOption = opt),
                         ),
-                      ),
+                      ],
                     ),
-                  );
-                },
+                  ),
+                  const SizedBox(height: 12),
+                  // Progress indicator — tells the patient how many left to pick
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(5, (i) {
+                      final filled = i < _selectedWords.length;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: filled ? Colors.blue.shade400 : Colors.grey.shade200,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: filled ? Colors.blue.shade600 : Colors.grey.shade400,
+                            width: 2,
+                          ),
+                        ),
+                        child: Center(
+                          child: Icon(
+                            filled ? Icons.check : Icons.radio_button_unchecked,
+                            size: 20,
+                            color: filled ? Colors.white : Colors.grey.shade500,
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  textStyle: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+            // ── Word grid — scrollable, all options always reachable ──
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: GridView.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    childAspectRatio: 2.2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                  // Extra bottom padding so last row isn't hidden behind Submit
+                  padding: const EdgeInsets.only(bottom: 8),
+                  itemCount: _allWords.length,
+                  itemBuilder: (ctx, index) {
+                    final word = _allWords[index];
+                    final isSelected = _selectedWords.contains(word);
+                    final isActive = _activeOption == word;
+                    return InkWell(
+                      onTap: () {
+                        setState(() {
+                          if (isSelected) {
+                            _selectedWords.remove(word);
+                          } else if (_selectedWords.length < 5) {
+                            _selectedWords.add(word);
+                          }
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? Colors.blue.shade400
+                              : (isActive
+                                  ? NenaviTheme.ttsHighlightBorder
+                                      .withValues(alpha: 0.25)
+                                  : Colors.white),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.blue.shade600
+                                : (isActive
+                                    ? NenaviTheme.ttsHighlightBorder
+                                    : Colors.grey.shade300),
+                            width: isActive && !isSelected ? 3 : 2,
+                          ),
+                          boxShadow: [
+                            if (isSelected)
+                              BoxShadow(
+                                color: Colors.blue.shade100,
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                          ],
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          word,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: isSelected ? Colors.white : Colors.black87,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            // ── Submit always visible at bottom ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    textStyle: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  onPressed: _selectedWords.length == 5
+                      ? () {
+                          final correct = _selectedWords
+                              .where((w) => widget.originalWords.contains(w))
+                              .length;
+                          widget.onComplete(correct);
+                        }
+                      : null,
+                  child: Text(
+                    _selectedWords.length == 5
+                        ? Localization.get('next',  widget.language)
+                        : 'Select ${5 - _selectedWords.length} more',
                   ),
                 ),
-                onPressed: _selectedWords.length == 5
-                    ? () {
-                        final correct = _selectedWords
-                            .where((w) => widget.originalWords.contains(w))
-                            .length;
-                        widget.onComplete(correct);
-                      }
-                    : null,
-                child: const Text('Submit'),
               ),
             ),
           ],
