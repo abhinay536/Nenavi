@@ -6,9 +6,19 @@ import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/caregiver_home_screen.dart';
 import 'screens/caregiver_patients_screen.dart';
+import 'screens/notifications_center.dart';
 import 'home_screen.dart';
+import 'services/notification_service.dart';
+import 'services/reminder_service.dart';
+import 'widgets/speakable_text.dart';
 
 final ValueNotifier<String> globalLanguage = ValueNotifier<String>('en');
+
+/// Global text-scale factor set by the font-size calibration step at the
+/// start of the daily assessment. 1.0 = default size. Applied app-wide via
+/// a MediaQuery override in [NenaviApp] so every screen in the test (not
+/// just the calibration screen itself) respects the size the patient chose.
+final ValueNotifier<double> globalFontScale = ValueNotifier<double>(1.0);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +32,16 @@ void main() async {
     globalLanguage.value =
         'en'; // Default to English initially, they can change
   }
+
+  // Initialize notification and reminder services
+  final notificationService = NotificationService();
+  await notificationService.initialize();
+  
+  final reminderService = ReminderService();
+  await reminderService.initialize();
+
+  // Pre-warm TTS engine so first utterance plays without delay
+  TtsService.warmUp();
 
   runApp(const NenaviApp());
 }
@@ -42,14 +62,42 @@ class NenaviApp extends StatelessWidget {
         '/patient_home': (context) => const HomeScreen(),
         '/caregiver_home': (context) => const CaregiverHomeScreen(),
         '/caregiver_patients': (context) => const CaregiverPatientsScreen(),
+        '/notifications': (context) => const NotificationsCenter(),
       },
       // Fallback on unknown route to login
       onUnknownRoute: (settings) =>
           MaterialPageRoute(builder: (_) => const LoginScreen()),
-    );
+      // Applies the patient's chosen text size (set on the font-size
+      // calibration step at the start of the daily assessment) to every
+      // screen in the app, not just the calibration screen itself.
+      );
   }
 }
 
+/// Wraps [child] with a MediaQuery override that applies the patient's
+/// chosen text size (set on the font-size calibration step at the start of
+/// the daily assessment). Used ONLY around the screens inside the daily
+/// assessment flow — everything else in the app (score history, caregiver
+/// dashboard, Emergency SOS, etc.) keeps the default text scale so it
+/// doesn't overflow when a patient picks a large calibration size.
+class TestFontScale extends StatelessWidget {
+  final Widget child;
+  const TestFontScale({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<double>(
+      valueListenable: globalFontScale,
+      builder: (context, scale, _) {
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+          child: child,
+        );
+      },
+    );
+  }
+}
 class NenaviTheme {
   // Brand colours
   static const Color background = Color(0xFFE9DBC3);
@@ -59,6 +107,15 @@ class NenaviTheme {
   static const Color textDark = Color(0xFF000000);
   static const Color cardBg = Color(0xFFF5EDE0);
   static const Color errorRed = Color(0xFFB00020);
+
+  // Unified TTS "currently being read" highlight colours, used by every
+  // option button / word card across the app. Always applied as a SOLID
+  // colour (never alpha-blended over a card's own background) so it looks
+  // the same vivid amber everywhere, regardless of what's underneath —
+  // alpha-blending over the app's brown/cream theme is what made the old
+  // highlight look muddy/brownish on some screens.
+  static const Color ttsHighlightBg = Color(0xFFFFE0B2);
+  static const Color ttsHighlightBorder = Color(0xFFFF9800);
 
   // Shared text styles (Palatino Linotype, elder-friendly sizes)
   static const String _font = 'Georgia'; // fallback for Android; see note
@@ -231,13 +288,13 @@ class NenaviError extends StatelessWidget {
 
 /// Score colour helper
 Color scoreColor(int score) {
-  if (score >= 80) return const Color(0xFFD4EDDA);
-  if (score >= 50) return const Color(0xFFFFF3CD);
+  if (score >= 24) return const Color(0xFFD4EDDA);
+  if (score >= 21) return const Color(0xFFFFF3CD);
   return const Color(0xFFFFDDD8);
 }
 
 Color scoreTextColor(int score) {
-  if (score >= 80) return const Color(0xFF155724);
-  if (score >= 50) return const Color(0xFF856404);
+  if (score >= 24) return const Color(0xFF155724);
+  if (score >= 21) return const Color(0xFF856404);
   return const Color(0xFF842029);
 }
