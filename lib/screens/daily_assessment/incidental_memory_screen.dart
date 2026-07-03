@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:nenavi/main.dart';
 import 'package:nenavi/data/question_bank.dart';
 import 'package:nenavi/widgets/speakable_text.dart';
 import 'package:nenavi/widgets/assessment_timer.dart';
+import '../../localization.dart';
 
 class IncidentalMemoryScreen extends StatefulWidget {
   final String language;
@@ -26,6 +28,7 @@ class _IncidentalMemoryScreenState extends State<IncidentalMemoryScreen> {
   late List<String> _options;
   late String _correctOption;
   String? _selectedOption;
+  String? _activeOption;
 
   @override
   void initState() {
@@ -57,76 +60,98 @@ class _IncidentalMemoryScreenState extends State<IncidentalMemoryScreen> {
           ),
         ),
       ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _instruction,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  PlayAudioButton(
-                    textToRead: _instruction,
-                    language: widget.language,
-                    label: 'Read Question',
-                  ),
-                  PlayAudioButton(
-                    textToRead: _options.join(', '),
-                    language: widget.language,
-                    label: 'Read Options',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 32),
-              ..._options.map((opt) {
-                final isSelected = _selectedOption == opt;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isSelected
-                          ? Colors.blue.shade400
-                          : Colors.white,
-                      foregroundColor: isSelected
-                          ? Colors.white
-                          : Colors.black87,
-                      elevation: isSelected ? 2 : 1,
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: isSelected
-                              ? Colors.blue.shade600
-                              : Colors.grey.shade300,
-                        ),
-                      ),
-                    ),
-                    onPressed: () => setState(() => _selectedOption = opt),
-                    child: Text(
-                      opt,
+      // ── Layout: question + options scroll freely; Submit is always visible ──
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TtsHighlightText(
+                      text: _instruction,
+                      language: widget.language,
                       style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: [
+                          PlayAudioButton(
+                            textToRead: _instruction,
+                            language: widget.language,
+                            label: 'Read Question',
+                          ),
+                          ReadOptionsButton(
+                            options: _options,
+                            language: widget.language,
+                            onActiveOption: (opt) =>
+                                setState(() => _activeOption = opt),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                );
-              }),
-              const SizedBox(height: 32),
-              ElevatedButton(
+                    const SizedBox(height: 24),
+                    ..._options.map((opt) {
+                      final isSelected = _selectedOption == opt;
+                      final isActive = _activeOption == opt;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isSelected
+                                ? Colors.blue.shade400
+                                : (isActive
+                                    ? NenaviTheme.ttsHighlightBorder
+                                        .withValues(alpha: 0.25)
+                                    : Colors.white),
+                            foregroundColor: isSelected
+                                ? Colors.white
+                                : Colors.black87,
+                            elevation: isSelected ? 2 : 1,
+                            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: isSelected
+                                    ? Colors.blue.shade600
+                                    : (isActive
+                                        ? NenaviTheme.ttsHighlightBorder
+                                        : Colors.grey.shade300),
+                                width: isActive && !isSelected ? 3 : 1,
+                              ),
+                            ),
+                          ),
+                          onPressed: () => setState(() => _selectedOption = opt),
+                          child: Text(
+                            opt,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                  ],
+                ),
+              ),
+            ),
+            // Submit always visible at bottom
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   textStyle: const TextStyle(
@@ -139,10 +164,10 @@ class _IncidentalMemoryScreenState extends State<IncidentalMemoryScreen> {
                     : () => widget.onComplete(
                         _selectedOption == _correctOption ? 1 : 0,
                       ),
-                child: const Text('Submit'),
+                child:  Text(Localization.get('next',  widget.language)),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
